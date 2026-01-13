@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Focus Flow – To-Do App</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<!-- Tailwind -->
+<script src="https://cdn.tailwindcss.com"></script>
+
+<!-- Confetti -->
+<script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+
+<!-- Font -->
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;600;800&display=swap" rel="stylesheet">
+
+<style>
+* { font-family: 'Sora', sans-serif; }
+.task { animation: slide .3s ease; }
+@keyframes slide {
+  from {opacity:0;transform:translateX(-15px)}
+  to {opacity:1;transform:translateX(0)}
+}
+.gradient-text {
+  background: linear-gradient(135deg,#fff,#a78bfa,#ff006e);
+  -webkit-background-clip:text;
+  -webkit-text-fill-color:transparent;
+}
+</style>
+</head>
+
+<body id="body" class="min-h-screen flex justify-center px-4 py-10 bg-gray-900 text-white transition">
+
+<div class="w-full max-w-xl">
+
+<!-- HEADER -->
+<header class="text-center mb-6">
+  <h1 class="text-5xl font-extrabold gradient-text">Focus Flow</h1>
+  <p class="opacity-70"><span id="remaining">0</span> tasks remaining</p>
+</header>
+
+<!-- TOGGLE -->
+<div class="flex justify-end mb-4">
+  <button id="themeToggle"
+    class="px-4 py-2 rounded-xl bg-white/10">
+    🌙 / ☀️
+  </button>
+</div>
+
+<!-- INPUT -->
+<form id="taskForm" class="flex gap-3 mb-6">
+  <input id="taskInput"
+    class="flex-1 px-5 py-4 rounded-2xl bg-white/10 outline-none"
+    placeholder="Add a task">
+  <button class="px-6 py-4 rounded-2xl font-bold bg-purple-600">Add</button>
+</form>
+
+<!-- FILTERS -->
+<div class="flex gap-2 mb-4">
+  <button class="filter flex-1 py-2 bg-white/10 rounded-xl" data-filter="all">All</button>
+  <button class="filter flex-1 py-2 bg-white/10 rounded-xl" data-filter="active">Active</button>
+  <button class="filter flex-1 py-2 bg-white/10 rounded-xl" data-filter="done">Done</button>
+</div>
+
+<!-- TASKS -->
+<div id="taskList" class="bg-white/5 rounded-3xl p-4 space-y-3 max-h-96 overflow-y-auto"></div>
+
+<!-- FOOTER -->
+<footer class="mt-6 flex justify-between text-sm opacity-70">
+  <button id="clearDone">Clear completed</button>
+  <span><span id="completed">0</span> completed</span>
+</footer>
+
+</div>
+
+<!-- TOAST -->
+<div id="toast"
+class="fixed bottom-6 left-1/2 -translate-x-1/2 bg-black/80 px-6 py-3 rounded-xl
+text-sm opacity-0 transition pointer-events-none">
+</div>
+
+<!-- SOUND -->
+<audio id="doneSound">
+  <source src="https://assets.mixkit.co/sfx/preview/mixkit-achievement-bell-600.mp3">
+</audio>
+
+<script>
+/* STORAGE */
+const STORAGE_KEY="focusflow_tasks";
+const THEME_KEY="focusflow_theme";
+let tasks=JSON.parse(localStorage.getItem(STORAGE_KEY))||[];
+let filter="all";
+
+/* ELEMENTS */
+const taskList=document.getElementById("taskList");
+const remaining=document.getElementById("remaining");
+const completed=document.getElementById("completed");
+const input=document.getElementById("taskInput");
+const toast=document.getElementById("toast");
+const sound=document.getElementById("doneSound");
+const body=document.getElementById("body");
+
+/* SAVE */
+const save=()=>localStorage.setItem(STORAGE_KEY,JSON.stringify(tasks));
+
+/* TOAST */
+function showToast(msg){
+  toast.textContent=msg;
+  toast.classList.remove("opacity-0");
+  toast.classList.add("opacity-100");
+  setTimeout(()=>toast.classList.add("opacity-0"),2000);
+}
+
+/* CONFETTI */
+function fireConfetti(){
+  confetti({particleCount:80,spread:70,origin:{y:.7}});
+}
+
+/* RENDER */
+function render(){
+  taskList.innerHTML="";
+  tasks.filter(t=>{
+    if(filter==="active") return !t.done;
+    if(filter==="done") return t.done;
+    return true;
+  }).forEach(task=>{
+    const div=document.createElement("div");
+    div.className="task flex items-center gap-3 bg-white/5 p-3 rounded-xl";
+    div.innerHTML=`
+      <input type="checkbox" ${task.done?"checked":""}>
+      <span class="flex-1 ${task.done?"line-through opacity-40":""}">${task.text}</span>
+      <button class="text-red-400">✕</button>
+    `;
+    div.querySelector("input").onclick=()=>{
+      task.done=!task.done;
+      if(task.done){
+        showToast("Task completed 🎉");
+        fireConfetti();
+        sound.play();
+      }
+      save();render();
+    };
+    div.querySelector("button").onclick=()=>{
+      tasks=tasks.filter(t=>t.id!==task.id);
+      save();render();
+    };
+    taskList.appendChild(div);
+  });
+  remaining.textContent=tasks.filter(t=>!t.done).length;
+  completed.textContent=tasks.filter(t=>t.done).length;
+}
+
+/* ADD */
+taskForm.onsubmit=e=>{
+  e.preventDefault();
+  if(!input.value.trim())return;
+  tasks.push({id:Date.now(),text:input.value.trim(),done:false});
+  input.value="";
+  save();render();
+};
+
+/* FILTER */
+document.querySelectorAll(".filter").forEach(b=>{
+  b.onclick=()=>{filter=b.dataset.filter;render();}
+});
+
+/* CLEAR */
+clearDone.onclick=()=>{
+  tasks=tasks.filter(t=>!t.done);
+  save();render();
+};
+
+/* THEME */
+function loadTheme(){
+  const t=localStorage.getItem(THEME_KEY)||"dark";
+  body.className=t==="dark"
+    ?"min-h-screen flex justify-center px-4 py-10 bg-gray-900 text-white transition"
+    :"min-h-screen flex justify-center px-4 py-10 bg-gray-100 text-black transition";
+}
+themeToggle.onclick=()=>{
+  const dark=body.classList.contains("bg-gray-900");
+  localStorage.setItem(THEME_KEY,dark?"light":"dark");
+  loadTheme();
+};
+
+loadTheme();
+render();
+</script>
+
+</body>
+</html>
